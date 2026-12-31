@@ -8043,6 +8043,13 @@
       "field": "SN_Floor_R",
       "anchor": "bracket",
       "title": "SN_Floor_R"
+    },
+    {
+      "table": "Table_CA模组绑码",
+      "kind": "ARM_BASE_M2590P316__Sn",
+      "field": "ARM_BASE_M2590P316__Sn",
+      "anchor": "slider",
+      "title": "ARM_BASE_M2590P316__Sn"
     }
   ],
   "bin_steps": [

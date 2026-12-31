@@ -1,6 +1,6 @@
 """项目内的码型规则，长度与尾码在加载时编译，逐行识别不读取配置文件。"""
 
-from .multi_code import CODE_ORDER, _SUFFIX_MAP
+from .multi_code import CA_ARM, CODE_ORDER, _SUFFIX_MAP
 
 
 M2590_ORDER = [
@@ -13,6 +13,7 @@ M2590_ORDER = [
     "Bracket_TB_N_C2590P005__Sn",
     "Swing_Arm_C2590P014",
     "Arm_Base_C2590P006",
+    CA_ARM,
     "Swing_Arm_Mirror_C2590P015",
     "Swing_Arm_Mid_C2590P030",
     "Arm_Base_Mid_C2590P007",
@@ -31,6 +32,7 @@ def presets(project):
         rules = {k: {"length": 0, "suffix": ""} for k in M2590_ORDER}
         for k, v in {
             "Slider_SN": "V",
+            CA_ARM: "5",
             "Swing_Arm_C2590P014": "S",
             "Arm_Base_C2590P006": "A",
             "Swing_Arm_Mirror_C2590P015": "T",

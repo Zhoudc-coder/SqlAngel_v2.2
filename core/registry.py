@@ -64,7 +64,7 @@ class Registry:
     def __init__(self, project=None):
         from .codes import CodeRules, presets
         from .mapping import builtin_mapping, compile_mapping
-        from .multi_code import CATEGORY_LABELS
+        from .multi_code import CATEGORY_LABELS, CLEAR_LABEL
 
         self.builtin = project is None or project["mapping"] == "builtin"
         self.m2590 = bool(project and project["mapping"] == "m2590")
@@ -89,7 +89,7 @@ class Registry:
             else str(self.codes.rules["SN48"]["length"]) + "位SN"
         )
         self.labels = [
-            (k, self.titles[k])
+            (k, CLEAR_LABEL if k == "SN48" else self.titles[k])
             for k in self.codes.order
             if k in self.inputs and self.codes.rules[k]["length"]
         ]
@@ -120,9 +120,13 @@ class Registry:
 
     def import_aliases(self, aliases):
         result = {k: list(values) for k, values in (aliases or {}).items()}
+        from .multi_code import CA_ARM, CA_POSITIONS
+
+        if CA_ARM in dict(self.labels):
+            result.setdefault(CA_ARM, []).extend([CA_ARM, *(CA_ARM + "_" + pos for pos in CA_POSITIONS)])
         if self.m2590:
             for kind, (table, fields) in self.inputs.items():
-                if kind in dict(self.labels):
+                if kind != CA_ARM and kind in dict(self.labels):
                     result.setdefault(kind, []).extend([kind, *(f for f in fields if f != "SN")])
             result.setdefault("SN48", []).extend(["40位SN", "40位明码", "48位明码"])
         return result

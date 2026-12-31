@@ -25,6 +25,10 @@ ProgressFn = Callable[[int, int, str], None]
 BRACKET_TABLE = "Table_Bracket绑码"
 CUODONG_TABLE = "Table_搓动码绑码"
 CA_CS_TABLE = "Table_CA_CS绑码"
+CA_MODULE = "Table_CA模组绑码"
+CA_ARM = "ARM_BASE_M2590P316__Sn"
+CA_POSITIONS = ("SNB", "SNC")
+CLEAR_LABEL = "明码（AH_SN，48位SN）"
 CS_MODULE_TABLE = "Table_CS模组绑码"
 FUBAN_TABLE = "Table_浮板绑码"
 
@@ -120,7 +124,7 @@ CATEGORY_LABELS = [
 
 # 表头别名（导入时识别列）
 CATEGORY_ALIASES = {
-    "SN48": ["48位SN", "明码", "产品序列号", "Serial Number", "48位"],
+    "SN48": ["48位SN", "明码", "AH_SN", CLEAR_LABEL, "产品序列号", "Serial Number", "48位"],
     "Bracket_SN": [
         "Bracket_SN",
         "bracket sn",
@@ -212,7 +216,109 @@ def detect_code_type_by_header(headers, sn_aliases=None):
 @dataclass(slots=True)
 class _Conversion(Binding):
     category: str = ""
+    slider: str = ""
     records: dict = field(default_factory=dict)
+
+
+def _arm_inputs(items, read, rules):
+    """先从 P316 定位 V 码。该表的 SN 不能直接用于 CS 或 Bracket 查询。"""
+    for x, row in read_for(
+        items, read, CA_MODULE, CA_ARM, lambda x: x.code if x.category == CA_ARM else "", ["SN", CA_ARM]
+    ):
+        if not row:
+            x.fail(f"{CA_MODULE}.{CA_ARM} 未找到该码", "未命中")
+            continue
+        x.note("P316反查滑块", row)
+        slider = key_of(row, "SN")
+        if rules.detect(slider) != "Slider_SN":
+            x.fail("P316 对应滑块为空或不符合项目码型，已停止关联", "关联冲突")
+            continue
+        x.slider = slider
+
+
+def _arm_ownership(read, hits):
+    """对实际命中的 P316 批量复核滑块及零件归属，防止旧 CS 串入其他产品的零件。"""
+    keys = {k: None for k, r in hits.items() if key_of(r, CA_ARM)}
+    if not keys:
+        return {}
+    errors = {}
+    owners = {}
+    for pos in CA_POSITIONS:
+        rows, failed = read(CA_CS_TABLE, pos, keys, ["SN", *CA_POSITIONS, "TestTime"])
+        errors.update(failed)
+        for slider, row in rows.items():
+            owners.setdefault(slider, []).append(row)
+    parts = dict.fromkeys(key_of(hits[k], CA_ARM) for k in keys)
+    origins, failed = read(CA_MODULE, CA_ARM, parts, ["SN", CA_ARM, "TestTime"])
+    checks = {}
+    for slider in keys:
+        part = key_of(hits[slider], CA_ARM)
+        row, note = select_latest(owners.get(slider, []), CA_CS_TABLE)
+        error = errors.get(slider) or failed.get(part)
+        if not error and isinstance(note, Conflict):
+            error = note
+        if not error and (not row or key_of(origins.get(part, {}), "SN") != slider):
+            error = "P316 与滑块的最新归属不一致或无法核实"
+        checks[slider] = row, error
+    return checks
+
+
+def _arm_outputs(items, read, rules, selected, verify):
+    """同一批次合并查询两侧的 CA 记录，回填时严格保留 SNB/SNC 原位置。"""
+    pending = []
+    keys = {}
+    for x in items:
+        if x.error or (not selected and x.category != CA_ARM):
+            continue
+        bridge = x.records.get(CA_CS_TABLE, {})
+        positions = {}
+        for pos in CA_POSITIONS:
+            key = key_of(bridge, pos)
+            if not key or (not selected and key != x.slider):
+                continue
+            if rules.detect(key) != "Slider_SN":
+                x.missing.append(pos + " 不符合滑块码规则，已停止该位置的 CA 关联")
+                continue
+            positions[pos] = key
+        if x.category == CA_ARM and x.slider not in positions.values():
+            x.fail("最新 CS 关联已不含原滑块，无法确认 P316 归属", "关联冲突")
+            continue
+        if not positions:
+            continue
+        if len(set(positions.values())) != len(positions):
+            x.notes.append("SNB 与 SNC 为同一滑块，请核对位置")
+        keys.update(dict.fromkeys(positions.values()))
+        pending.append((x, positions))
+    if not keys:
+        return
+    hits, failures = read(CA_MODULE, "SN", keys, ["SN", CA_ARM, "TestTime"])
+    checks = _arm_ownership(read, hits) if verify else {}
+    for x, positions in pending:
+        result = {}
+        for pos, key in positions.items():
+            if key in failures:
+                x.fail(failures[key])
+                break
+            row = hits.get(key)
+            if not row:
+                x.missing.append(f"{pos} 缺少 CA 模组记录")
+                continue
+            if key in checks:
+                owner, issue = checks[key]
+                if issue or key_of(owner, "SN") != x.cs or key_of(owner, pos) != key:
+                    x.missing.append(f"{pos} 关联冲突，已留空：" + str(issue or "滑块已改绑或位置改变"))
+                    continue
+            x.note("CA模组_" + pos, row)
+            result[pos] = key_of(row, CA_ARM)
+        if x.error:
+            continue
+        if x.category == CA_ARM and not any(
+            key == x.slider and result.get(pos, "").casefold() == x.code.casefold()
+            for pos, key in positions.items()
+        ):
+            x.fail("原滑块最新 CA 记录与输入 P316 不一致，已停止追溯", "关联冲突")
+            continue
+        x.records[CA_MODULE] = result
 
 
 def locate(items, read, inputs, anchors):
@@ -220,7 +326,7 @@ def locate(items, read, inputs, anchors):
     groups = {}
     for x in items:
         if not x.error:
-            groups.setdefault(x.category, []).append(x)
+            groups.setdefault("Slider_SN" if x.category == CA_ARM else x.category, []).append(x)
     for category, group in groups.items():
         if category == "Bracket_SN":
             for x in group:
@@ -233,15 +339,23 @@ def locate(items, read, inputs, anchors):
         table, positions = inputs[category]
         candidates = {}
         for pos in positions:
-            for x, row in read_for(group, read, table, pos, lambda x: x.code, ["SN", *positions]):
+            for x, row in read_for(
+                group, read, table, pos, lambda x: x.slider or x.code, ["SN", *positions]
+            ):
                 if row:
-                    candidates.setdefault(x.code, {})[pos] = row
+                    candidates.setdefault(x.slider or x.code, {})[pos] = row
         for x in group:
             if x.error:
                 continue
-            found = candidates.get(x.code, {})
+            found = candidates.get(x.slider or x.code, {})
             if not found:
-                x.fail(f"{table} 未找到该码", "未命中")
+                if x.slider:
+                    x.fail(
+                        f"P316 对应滑块 {x.slider} 在 {table} 的 SNB、SNC 均未命中，无法确定位置",
+                        "未命中",
+                    )
+                else:
+                    x.fail(f"{table} 未找到该码", "未命中")
                 continue
             row, note = select_latest(list(found.values()), table)
             if isinstance(note, Conflict):
@@ -297,8 +411,10 @@ def run_multi_code(
             progress(start, total, f"匹配输入码（第 {start + 1}–{start + len(batch)} 条）")
         items = []
         needed = {}
-        for _, _, table, col in columns:
-            if table:
+        for _, target, table, col in columns:
+            if target == CA_ARM:
+                needed.setdefault(CA_CS_TABLE, set()).update(CA_POSITIONS)
+            elif table:
                 needed.setdefault(table, set()).add(col)
         for raw in batch:
             code = (raw or "").strip()
@@ -311,9 +427,12 @@ def run_multi_code(
             else:
                 if forced_type and kind != forced_type:
                     x.notes.append("表头与码型不同，按实际码型 " + registry.titles[kind] + " 查询")
-                table, fields = inputs[kind]
+                table, fields = inputs["Slider_SN" if kind == CA_ARM else kind]
                 needed.setdefault(table, set()).update(fields)
             items.append(x)
+        arm_batch = CA_ARM in selected or any(x.category == CA_ARM for x in items)
+        if arm_batch:
+            _arm_inputs(items, read, registry.codes)
         locate(items, read, inputs, anchors)
         if progress:
             progress(start, total, "核对最新 Bracket 和 CS 关联")
@@ -336,10 +455,19 @@ def run_multi_code(
                 continue
             if progress:
                 progress(start, total, "读取最新记录 " + table)
+            # 只有选择 P316 或输入 P316 时才扩展到滑块关联表。
+            all_rows = any(c[2] == table for c in columns) or (
+                table == CA_CS_TABLE and CA_ARM in selected
+            )
             targets = [
                 x
                 for x in items
-                if not x.error and (inputs[x.category][0] == table or any(c[2] == table for c in columns))
+                if not x.error
+                and (
+                    all_rows
+                    or inputs[x.category][0] == table
+                    or (x.category == CA_ARM and table == CA_CS_TABLE)
+                )
             ]
             for x, row in read_for(
                 targets, read, table, "SN", lambda x: x.downstream(anchors[table]), sorted(fields)
@@ -349,6 +477,16 @@ def run_multi_code(
                     x.note(table, row)
                 else:
                     x.missing.append("缺少 " + table)
+        if arm_batch:
+            if progress and CA_ARM in selected:
+                progress(start, total, "按 SNB、SNC 查询 CA 模组 P316")
+            _arm_outputs(
+                items,
+                read,
+                registry.codes,
+                CA_ARM in selected,
+                getattr(client, "verify_relationships", False),
+            )
         recheck(client, items, read, registry.links)
         for x in items:
             values = [x.code] if include_input_code else []
@@ -358,6 +496,8 @@ def run_multi_code(
             else:
                 source, fields = inputs[x.category]
                 current = x.records.get(source, {})
+                if x.category == CA_ARM:
+                    fields = CA_POSITIONS
                 actual = [key_of(current, f) for f in fields]
                 if x.code not in actual:
                     x.notes.append(

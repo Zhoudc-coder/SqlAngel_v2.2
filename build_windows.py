@@ -39,6 +39,11 @@ def preflight():
         registry = Registry(new_project(pid, pid))
         if len(registry.tables) != count or len(registry.default_keys) != 12:
             raise ValueError(f"Invalid table or Bin configuration for {pid}")
+        targets = dict(registry.labels)
+        if targets["SN48"] != "明码（AH_SN，48位SN）" or ("ARM_BASE_M2590P316__Sn" in targets) != (pid == "p2"):
+            raise ValueError("Unexpected conversion mapping")
+        if pid == "p2" and registry.codes.detect("DEMO00015") != "ARM_BASE_M2590P316__Sn":
+            raise ValueError("P316 rule missing")
         for table in registry.tables:
             driver_sql(columns_query(table["name"], table["fields"]))
     app = QApplication([])
@@ -50,7 +55,17 @@ def preflight():
         if window.grab().isNull() or app.windowIcon().pixmap(48, 48).isNull():
             raise RuntimeError("Qt resource check failed")
         window.reject()
-    print("Preflight OK: two projects, 102 tables, two dialogs, ODBC and Excel imports.", flush=True)
+    from gui.messages import NoticeDialog
+    for kind in ("information", "warning", "critical", "question"):
+        text = "请至少勾选一张要查询的数据表。" if kind == "warning" else "核对结果\n" + "LongFilename_" * 50 + ".xlsx"
+        notice = NoticeDialog(None, "提示", text, kind)
+        notice.show()
+        app.processEvents()
+        if (notice.body.toPlainText() != text or notice.body.horizontalScrollBar().maximum()
+                or notice.body.viewport().width() < 180):
+            raise RuntimeError("Message layout failed: " + kind)
+        notice.reject()
+    print("Preflight OK: two projects, 102 tables, login, messages, ODBC and Excel imports.", flush=True)
 
 
 def verify(binary):
@@ -61,7 +76,7 @@ def verify(binary):
         if item not in names or package.extract(names[item]) != (ROOT / item).read_bytes():
             raise RuntimeError(f"Missing or changed resource: {item}")
     modules = package.open_embedded_archive("PYZ.pyz").toc
-    for name in ("credentials", "gui.access", "gui.main_window", "gui.projects",
+    for name in ("credentials", "gui.messages", "gui.access", "gui.main_window", "gui.projects",
                  "db.readonly", "db.connection", "core.registry", "core.time_query",
                  "core.multi_table", "core.multi_code", "core.bin_query", "core.custom_query",
                  "openpyxl", "xlsxwriter"):

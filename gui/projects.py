@@ -4,6 +4,7 @@ import json
 from copy import deepcopy
 from pathlib import Path
 from PySide6.QtCore import Qt
+from .messages import MessageBox
 from PySide6.QtWidgets import (
     QDialog,
     QTabWidget,
@@ -14,12 +15,12 @@ from PySide6.QtWidgets import (
     QSpinBox,
     QWidget,
     QFileDialog,
-    QMessageBox,
     QAbstractItemView,
 )
 from config.projects import active, normalize, new_project
 from core.codes import CodeRules, presets
 from core.codes import M2590_ORDER
+from core.multi_code import CA_ARM
 from core.registry import Registry, EXCLUDED_FIELDS
 from .components import box, button, label, combo
 from .dialogs import heading
@@ -178,11 +179,11 @@ class ProjectDialog(QDialog):
     def _try_code(self):
         try:
             kind = self.read_rules().detect(self.sample.text())
-            QMessageBox.information(
+            MessageBox.information(
                 self, "本地识别", ("明码" if kind == "SN48" else kind) or "未匹配当前规则"
             )
         except ValueError as exc:
-            QMessageBox.warning(self, "码型冲突", str(exc))
+            MessageBox.warning(self, "码型冲突", str(exc))
 
     def _refresh(self):
         reg = self.registry
@@ -202,6 +203,8 @@ class ProjectDialog(QDialog):
             if k in reg.inputs:
                 t, cols = reg.inputs[k]
                 status.setToolTip(t + " · " + "、".join(cols))
+            if k == CA_ARM and k in reg.inputs:
+                status.setToolTip("Table_CA模组绑码 · " + CA_ARM + "，按 SNB、SNC 两个滑块位置查询")
             self.rules.setItem(i, 3, status)
         self._fill_keys()
 
@@ -269,32 +272,28 @@ class ProjectDialog(QDialog):
             candidate = dict(self.project, mapping=data, key_fields=None)
             reg = Registry(candidate)
             if (
-                QMessageBox.question(
+                MessageBox.question(
                     self,
                     "替换当前项目映射",
                     f"导入 {len(reg.tables)} 张表并清空原关键字段选择？保存配置后生效。",
-                    QMessageBox.Yes | QMessageBox.No,
-                    QMessageBox.No,
                 )
-                != QMessageBox.Yes
+                != MessageBox.Yes
             ):
                 return
             self.project.update(candidate)
             self.registry = reg
             self._refresh()
         except Exception as exc:
-            QMessageBox.warning(self, "未导入结构包", str(exc))
+            MessageBox.warning(self, "未导入结构包", str(exc))
 
     def _restore_m2590(self):
         if (
-            QMessageBox.question(
+            MessageBox.question(
                 self,
                 "恢复项目二",
                 "将恢复 M2590 表结构、码型和关键字段，保留已保存的连接和名称。未保存的修改会丢弃。确定应用吗？",
-                QMessageBox.Yes | QMessageBox.No,
-                QMessageBox.No,
             )
-            != QMessageBox.Yes
+            != MessageBox.Yes
         ):
             return
         saved = active(self.parent().config)
@@ -318,7 +317,7 @@ class ProjectDialog(QDialog):
                     json.dumps(self.registry.mapping, ensure_ascii=False, indent=2), encoding="utf-8"
                 )
             except Exception as exc:
-                QMessageBox.warning(self, "导出失败", str(exc))
+                MessageBox.warning(self, "导出失败", str(exc))
 
     def result_config(self):
         return self.cfg
@@ -331,7 +330,7 @@ class ProjectDialog(QDialog):
             cfg = normalize(self.cfg)
             Registry(active(cfg))
         except Exception as exc:
-            QMessageBox.warning(self, "请核对项目配置", str(exc))
+            MessageBox.warning(self, "请核对项目配置", str(exc))
             return
         self.cfg = cfg
         self.accept()

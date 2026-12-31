@@ -103,7 +103,6 @@ QScrollBar::add-page,QScrollBar::sub-page {background:transparent;}
 QCalendarWidget QWidget#qt_calendar_navigationbar {background:#e8dec6;}
 QCalendarWidget QToolButton {color:#635135;background:transparent;padding:5px;}
 QCalendarWidget QAbstractItemView {background:white;selection-background-color:#ede0c3;selection-color:#52452a;}
-QMessageBox QLabel {min-width:40px;}
 """.replace("@@", assets)
 
 

@@ -100,6 +100,20 @@ def compile_mapping(mapping):
     for item in extra:
         kind, t, f, a = (item[k] for k in ("kind", "table", "field", "anchor"))
         require(index, t, f)
+        if kind == mc.CA_ARM:
+            # 该表 SN 是滑块码。输出按 SNB / SNC 定位，同一物理字段不重复注册。
+            if (
+                a != "slider"
+                or t != mc.CA_MODULE
+                or f != mc.CA_ARM
+                or (t, f) in seen
+                or anchors.setdefault(t, a) != a
+            ):
+                raise ValueError("P316 必须唯一映射到 CA 模组的 ARM_BASE_M2590P316__Sn")
+            inputs[kind] = (t, [f])
+            seen.add((t, f))
+            columns.extend((f + "_" + pos, kind, t, pos) for pos in mc.CA_POSITIONS)
+            continue
         if (
             kind not in mc.CODE_ORDER + M2590_ORDER
             or kind in ("Bracket_SN", "CS_SN")
@@ -117,6 +131,12 @@ def compile_mapping(mapping):
             columns.insert(0, entry)
         else:
             columns.append(entry)
+    if mc.CA_ARM in inputs:
+        if (
+            inputs.get("Slider_SN") != (mc.CA_CS_TABLE, list(mc.CA_POSITIONS))
+            or anchors.get(mc.CA_CS_TABLE) != "cs"
+        ):
+            raise ValueError("P316 需要 CA_CS 绑码表的 SNB、SNC 两个滑块位置")
     unique(["输入码", *(c[0] for c in columns)])
     names = []
     for n, s in enumerate(steps):

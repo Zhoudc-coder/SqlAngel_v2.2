@@ -7,13 +7,13 @@ import copy
 from config.projects import active
 
 from PySide6.QtCore import Slot
+from .messages import MessageBox
 from PySide6.QtWidgets import (
     QCheckBox,
     QDialog,
     QDialogButtonBox,
     QFrame,
     QLineEdit,
-    QMessageBox,
     QSpinBox,
 )
 
@@ -139,10 +139,10 @@ class SettingsDialog(QDialog):
     def _on_save(self) -> None:
         cfg = self._collect()
         if not cfg["connection"]["server"]:
-            QMessageBox.warning(self, "提示", "请填写服务器 IP。")
+            MessageBox.warning(self, "提示", "请填写服务器 IP。")
             return
         if not cfg["connection"]["database"]:
-            QMessageBox.warning(self, "提示", "请填写数据库名。")
+            MessageBox.warning(self, "提示", "请填写数据库名。")
             return
         self._result_config = cfg
         self.accept()
@@ -152,7 +152,7 @@ class SettingsDialog(QDialog):
             return
         cfg = self._collect()
         if not cfg["connection"]["server"] or not cfg["connection"]["database"]:
-            QMessageBox.warning(self, "连接信息不完整", "请先填写当前项目的服务器与数据库名。")
+            MessageBox.warning(self, "连接信息不完整", "请先填写当前项目的服务器与数据库名。")
             return
         self.form.setEnabled(False)
         self.test_btn.setEnabled(False)
@@ -183,10 +183,10 @@ class SettingsDialog(QDialog):
         try:
             drivers = list_odbc_drivers()
         except DbError as exc:
-            QMessageBox.warning(self, "检测失败", str(exc))
+            MessageBox.warning(self, "检测失败", str(exc))
             return
         if not drivers:
-            QMessageBox.warning(
+            MessageBox.warning(
                 self,
                 "检测结果",
                 "未检测到任何 ODBC 驱动。\n请在目标电脑安装“ODBC Driver 17/18 for SQL Server”。",
@@ -203,7 +203,7 @@ class SettingsDialog(QDialog):
                 if match:
                     self.driver.setCurrentText(match)
                     break
-        QMessageBox.information(
+        MessageBox.information(
             self, "检测完成", f"检测到 {len(drivers)} 个驱动：\n" + "\n".join(drivers)
         )
 
@@ -216,13 +216,13 @@ class SettingsDialog(QDialog):
         else:
             self.test_label.setText("连接失败")
             self.test_label.setStyleSheet("color: #ad3e28;")
-            QMessageBox.critical(self, "连接失败", msg)
+            MessageBox.critical(self, "连接失败", msg)
 
     @Slot(str)
     def _on_test_failed(self, msg: str) -> None:
         self.test_label.setText("连接失败")
         self.test_label.setStyleSheet("color: #ad3e28;")
-        QMessageBox.critical(self, "连接失败", msg)
+        MessageBox.critical(self, "连接失败", msg)
 
     def result_config(self) -> dict:
         return getattr(self, "_result_config", self._cfg)

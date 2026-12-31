@@ -2,6 +2,7 @@
 
 from PySide6.QtCore import Qt, QDateTime, QTime, QUrl
 from PySide6.QtGui import QDesktopServices, QGuiApplication, QShortcut, QKeySequence
+from .messages import MessageBox
 from PySide6.QtWidgets import (
     QWidget,
     QFrame,
@@ -15,8 +16,8 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QDateTimeEdit,
     QSizePolicy,
-    QMessageBox,
 )
+from core.multi_code import CA_ARM
 from .art import LOGO, Watermark, picture, icon
 from .components import (
     box,
@@ -182,7 +183,7 @@ class Workspace:
         if mode == "time" and self._time_save_dir_current and self._time_save_dir_current.is_dir():
             dest = self._time_save_dir_current
         if not dest.is_dir() or not QDesktopServices.openUrl(QUrl.fromLocalFile(str(dest.resolve()))):
-            QMessageBox.warning(self, "无法打开目录", str(dest))
+            MessageBox.warning(self, "无法打开目录", str(dest))
 
     def _center_on_screen(self):
         screen = QGuiApplication.primaryScreen()
@@ -253,6 +254,8 @@ class Workspace:
                 if key:
                     item.setData(Qt.UserRole, key)
                 item.setToolTip(title + " · " + self.registry.codes.describe(key) if key else title)
+                if key == CA_ARM:
+                    item.setToolTip(item.toolTip() + "\n项目二方案二 · CA 模组，按 SNB、SNC 分列")
                 item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
                 item.setCheckState(Qt.Checked if key in {"Bracket_SN", "CS_SN", "SN48"} else Qt.Unchecked)
                 item.setIcon(icon("bin" if key else "table", "#ac9b7d", 15))
@@ -495,7 +498,7 @@ class Workspace:
         try:
             key_fields(self, self.registry)
         except ValueError as exc:
-            QMessageBox.warning(self, "字段映射异常", str(exc))
+            MessageBox.warning(self, "字段映射异常", str(exc))
 
     def _form_multi(self):
         w, lay, head = panel("输入编码", "swap")

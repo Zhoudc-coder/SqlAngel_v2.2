@@ -21,7 +21,8 @@ def _resolve_dirs() -> tuple[Path, Path]:
 
 def main() -> int:
     from PySide6.QtCore import QLockFile
-    from PySide6.QtWidgets import QApplication, QMessageBox
+    from PySide6.QtWidgets import QApplication
+    from gui.messages import MessageBox
 
     program_dir, _ = _resolve_dirs()
     config_path = program_dir / "config.json"
@@ -29,7 +30,7 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("SqlAngel")
     app.setApplicationDisplayName("SqlAngel")
-    app.setApplicationVersion("3.2")
+    app.setApplicationVersion("3.3")
 
     from gui.style import apply_theme
 
@@ -39,7 +40,7 @@ def main() -> int:
     lock = QLockFile(str(work_root / "app.lock"))
     lock.setStaleLockTime(0)
     if not lock.tryLock(100):
-        QMessageBox.warning(None, "已有一个实例", "已有一个实例在运行，请先关闭。")
+        MessageBox.warning(None, "已有一个实例", "已有一个实例在运行，请先关闭。")
         return 1
 
     try:
@@ -53,7 +54,7 @@ def main() -> int:
 
 
 def _workspace(app, program_dir, config_path):
-    from PySide6.QtWidgets import QMessageBox
+    from gui.messages import MessageBox
     from config.defaults import build_default_config
     from config.schema import load_config, save_config
 
@@ -62,14 +63,14 @@ def _workspace(app, program_dir, config_path):
             save_config(build_default_config(), config_path)
         config = load_config(config_path)
     except Exception as exc:
-        QMessageBox.critical(None, "启动失败", f"配置文件加载失败：\n{exc}")
+        MessageBox.critical(None, "启动失败", f"配置文件加载失败：\n{exc}")
         return 1
 
     output_dir = Path(config["app"].get("output_dir") or (program_dir / "output"))
     try:
         output_dir.mkdir(parents=True, exist_ok=True)
     except OSError as exc:
-        QMessageBox.critical(None, "启动失败", f"无法创建导出目录 {output_dir}：\n{exc}")
+        MessageBox.critical(None, "启动失败", f"无法创建导出目录 {output_dir}：\n{exc}")
         return 1
 
     from core.registry import Registry
@@ -78,7 +79,7 @@ def _workspace(app, program_dir, config_path):
     try:
         registry = Registry(active(config))
     except Exception as exc:  # noqa: BLE001
-        QMessageBox.critical(None, "启动失败", f"数据资产加载失败：\n{exc}")
+        MessageBox.critical(None, "启动失败", f"数据资产加载失败：\n{exc}")
         return 1
 
     from gui.main_window import MainWindow

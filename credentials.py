@@ -7,7 +7,7 @@ from pathlib import Path
 import json
 
 RECORDS_PATH = Path(__file__).resolve().parent / "data" / "access.json"
-ACCOUNT = "admin"
+ACCOUNT = "angel"
 _ROUNDS = 600_000
 
 

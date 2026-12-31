@@ -11,13 +11,13 @@ from config.schema import save_config
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Slot
+from .messages import MessageBox
 from PySide6.QtWidgets import (
     QComboBox,
     QInputDialog,
     QFileDialog,
     QListWidgetItem,
     QMainWindow,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
 )
@@ -213,7 +213,7 @@ class MainWindow(Workspace, QMainWindow):
         query_button.setEnabled(True)
         self.results[self.sender().mode].set_status(f"已导出到 {target}")
         self._log(log, f"已导出：{target}")
-        QMessageBox.information(self, "导出完成", f"已导出到：\n{target}\n核对清单：\n{_result}")
+        MessageBox.information(self, "导出完成", f"已导出到：\n{target}\n核对清单：\n{_result}")
 
     @Slot(str)
     def _on_export_failed(self, msg: str) -> None:
@@ -226,7 +226,7 @@ class MainWindow(Workspace, QMainWindow):
         query_button.setEnabled(True)
         self.results[self.sender().mode].set_status("导出失败，请查看运行日志")
         self._log(log, f"导出失败：{msg}")
-        QMessageBox.critical(self, "导出失败", msg)
+        MessageBox.critical(self, "导出失败", msg)
 
     def _fill_table(
         self,
@@ -330,7 +330,7 @@ class MainWindow(Workspace, QMainWindow):
     @Slot(str)
     def _import_error(self, msg):
         self._busy(self.sender().mode, False)
-        QMessageBox.warning(self, "导入失败，未替换原输入", msg)
+        MessageBox.warning(self, "导入失败，未替换原输入", msg)
 
     @Slot(object)
     def _choose_import(self, result):
@@ -360,7 +360,7 @@ class MainWindow(Workspace, QMainWindow):
         self._busy(mode, False)
         if not src.codes:
             details = "\n".join(f"第{n}行 {why}" for n, _, _, why in src.skipped[:6])
-            QMessageBox.warning(self, "未替换原输入", "所选列没有可用数据。\n" + details)
+            MessageBox.warning(self, "未替换原输入", "所选列没有可用数据。\n" + details)
             return
         self._invalidate(mode)
         if mode == "custom":
@@ -381,7 +381,7 @@ class MainWindow(Workspace, QMainWindow):
         details = "\n".join(f"第{n}行 {why}" for n, _, state, why in src.skipped[:8])
         msg = src.summary() + "\n" + details
         self._log(getattr(self, mode + "_log"), msg)
-        (QMessageBox.warning if src.skipped or src.notes else QMessageBox.information)(
+        (MessageBox.warning if src.skipped or src.notes else MessageBox.information)(
             self, "导入核对", msg + "\n输入去重选项在开始查询时生效。"
         )
 
@@ -440,7 +440,7 @@ class MainWindow(Workspace, QMainWindow):
             or any(counts[k] for k in ("关联冲突", "查询失败", "格式异常", "命中有提示", "部分命中"))
             or (counts and set(counts) == {"未命中"})
         ):
-            QMessageBox.warning(
+            MessageBox.warning(
                 self, "查询完成，有记录需复核", "\n".join([lines[0], *missing, *examples[:2], lines[-1]])
             )
 
@@ -462,7 +462,7 @@ class MainWindow(Workspace, QMainWindow):
     def _schema_done(self, result):
         self.schema_btn.setEnabled(True)
         path, data = result
-        (QMessageBox.warning if data else QMessageBox.information)(
+        (MessageBox.warning if data else MessageBox.information)(
             self,
             "结构核对",
             f"已核对 {len(self.registry.tables)} 张 dbo 表的注册字段名和 TestTime 类型。\n"
@@ -472,7 +472,7 @@ class MainWindow(Workspace, QMainWindow):
     @Slot(str)
     def _schema_error(self, msg):
         self.schema_btn.setEnabled(True)
-        QMessageBox.warning(self, "结构核对未完成", msg)
+        MessageBox.warning(self, "结构核对未完成", msg)
 
     # ---------------- 多表查找 ----------------
     def _filter_mt_tables(self, text: str) -> None:
@@ -510,12 +510,12 @@ class MainWindow(Workspace, QMainWindow):
             return
         table_names = self._mt_selected_tables()
         if not table_names:
-            QMessageBox.warning(self, "提示", "请至少勾选一张要查询的数据表。")
+            MessageBox.warning(self, "提示", "请至少勾选一张要查询的数据表。")
             return
         src = self._input("mt")
         codes = src.codes
         if not codes:
-            QMessageBox.warning(self, "提示", "请先输入或导入查找码。")
+            MessageBox.warning(self, "提示", "请先输入或导入查找码。")
             return
         include_all = self.mt_include_all.isChecked()
         keep_latest = self.mt_keep_latest.isChecked()
@@ -590,7 +590,7 @@ class MainWindow(Workspace, QMainWindow):
         self.mt_progress.setVisible(False)
         self.results["mt"].stopped("查询失败")
         self._log(self.mt_log, f"查询出错：{msg}")
-        QMessageBox.critical(self, "查询失败", msg)
+        MessageBox.critical(self, "查询失败", msg)
 
     def _on_mt_preview_changed(self, _index: int) -> None:
         if not self._mt_result or _index < 0:
@@ -603,7 +603,7 @@ class MainWindow(Workspace, QMainWindow):
             return
         tables = self._mt_result["tables"]
         if not tables:
-            QMessageBox.warning(self, "提示", "没有可导出的数据。")
+            MessageBox.warning(self, "提示", "没有可导出的数据。")
             return
         fmt = self.mt_format.currentText()
         ts = _ts()
@@ -676,19 +676,17 @@ class MainWindow(Workspace, QMainWindow):
                 )
             ):
                 if (
-                    QMessageBox.question(
+                    MessageBox.question(
                         self,
                         "确认变更项目配置",
                         "将清空全部页面的输入、导入文件、预览、日志和未导出的结果。已保存的文件不受影响。继续吗？",
-                        QMessageBox.Yes | QMessageBox.No,
-                        QMessageBox.No,
                     )
-                    != QMessageBox.Yes
+                    != MessageBox.Yes
                 ):
                     return False
             save_config(cfg, self.config_path)
         except Exception as exc:
-            QMessageBox.warning(self, "未更改当前项目", str(exc))
+            MessageBox.warning(self, "未更改当前项目", str(exc))
             return False
         index = self.tabs.currentIndex()
         old = self.takeCentralWidget()
@@ -734,7 +732,7 @@ class MainWindow(Workspace, QMainWindow):
             if dlg is not None:
                 dlg.deleteLater()
         if self._apply_config(cfg):
-            QMessageBox.information(self, "设置", "已保存当前项目配置。")
+            MessageBox.information(self, "设置", "已保存当前项目配置。")
 
     def _project_issue(self, mode):
         if not self.registry.tables:
@@ -761,7 +759,7 @@ class MainWindow(Workspace, QMainWindow):
             except ValueError as exc:
                 problem = str(exc)
         if problem:
-            QMessageBox.warning(self, "当前项目暂不可查询", problem)
+            MessageBox.warning(self, "当前项目暂不可查询", problem)
             return False
         return not self._configuration_open
 
@@ -775,7 +773,7 @@ class MainWindow(Workspace, QMainWindow):
         src = self._input("bin")
         codes = src.codes
         if not codes:
-            QMessageBox.warning(self, "提示", "请先输入至少一个 SN 码。")
+            MessageBox.warning(self, "提示", "请先输入至少一个 SN 码。")
             return
         self._start_bin_worker(codes, src)
 
@@ -827,7 +825,7 @@ class MainWindow(Workspace, QMainWindow):
         self.bin_progress.setVisible(False)
         self.results["bin"].stopped("查询失败")
         self._log(self.bin_log, f"查询出错：{msg}")
-        QMessageBox.critical(self, "查询失败", msg)
+        MessageBox.critical(self, "查询失败", msg)
 
     def _on_bin_export(self) -> None:
         if not self._bin_result:
@@ -879,11 +877,11 @@ class MainWindow(Workspace, QMainWindow):
         src = self._input("multi")
         codes = src.codes
         if not codes:
-            QMessageBox.warning(self, "提示", "请先输入或导入至少一个码。")
+            MessageBox.warning(self, "提示", "请先输入或导入至少一个码。")
             return
         selected_categories = self._selected_multi_categories()
         if not selected_categories:
-            QMessageBox.warning(self, "提示", "请至少勾选一类要查询的码。")
+            MessageBox.warning(self, "提示", "请至少勾选一类要查询的码。")
             return
         conn = self.config["connection"]
         timeout = int(self.config["app"].get("query_timeout", 600))
@@ -930,7 +928,7 @@ class MainWindow(Workspace, QMainWindow):
         self.multi_progress.setVisible(False)
         self.results["multi"].stopped("转换失败")
         self._log(self.multi_log, f"转换出错：{msg}")
-        QMessageBox.critical(self, "转换失败", msg)
+        MessageBox.critical(self, "转换失败", msg)
 
     def _on_multi_export(self) -> None:
         if not self._multi_result:
@@ -971,7 +969,7 @@ class MainWindow(Workspace, QMainWindow):
         table_name = self.custom_table_combo.currentText()
         fields = self._custom_fields()
         if not fields:
-            QMessageBox.warning(self, "提示", "请先选择数据表。")
+            MessageBox.warning(self, "提示", "请先选择数据表。")
             return
 
         # 查找字段：导入文件的标题列（若有导入文件）
@@ -1027,15 +1025,15 @@ class MainWindow(Workspace, QMainWindow):
             return
         table_name = self.custom_table_combo.currentText()
         if table_name != self._custom_loaded_table:
-            QMessageBox.warning(self, "提示", "请为当前数据表和导入文件重新加载列配置。")
+            MessageBox.warning(self, "提示", "请为当前数据表和导入文件重新加载列配置。")
             return
         map_field = self.custom_map_combo.currentText().strip()
         if not map_field:
-            QMessageBox.warning(self, "提示", "请先点击「重新加载」并选择映射字段。")
+            MessageBox.warning(self, "提示", "请先点击「重新加载」并选择映射字段。")
             return
         fields = self._custom_fields()
         if map_field not in fields:
-            QMessageBox.warning(
+            MessageBox.warning(
                 self, "提示", f"映射字段“{map_field}”不是该表的有效字段，请从下拉列表中选择。"
             )
             return
@@ -1045,13 +1043,13 @@ class MainWindow(Workspace, QMainWindow):
             if item.checkState() == Qt.CheckState.Checked:
                 output_fields.append(item.text())
         if not output_fields:
-            QMessageBox.warning(self, "提示", "请至少勾选一个要查询的字段。")
+            MessageBox.warning(self, "提示", "请至少勾选一个要查询的字段。")
             return
 
         src = self._input("custom")
         codes = src.codes
         if not codes:
-            QMessageBox.warning(self, "提示", "当前来源没有可用数据，请核对查找字段或选择手动输入。")
+            MessageBox.warning(self, "提示", "当前来源没有可用数据，请核对查找字段或选择手动输入。")
             return
         keep_latest = self.custom_keep_latest.isChecked()
         conn = self.config["connection"]
@@ -1109,7 +1107,7 @@ class MainWindow(Workspace, QMainWindow):
         self.custom_progress.setVisible(False)
         self.results["custom"].stopped("查询失败")
         self._log(self.custom_log, f"查询出错：{msg}")
-        QMessageBox.critical(self, "查询失败", msg)
+        MessageBox.critical(self, "查询失败", msg)
 
     def _on_custom_cancel(self) -> None:
         if self._custom_cancel_event is not None:
@@ -1163,14 +1161,14 @@ class MainWindow(Workspace, QMainWindow):
             return
         tables = self._selected_tables()
         if not tables:
-            QMessageBox.warning(self, "提示", "请先勾选要查询的数据表。")
+            MessageBox.warning(self, "提示", "请先勾选要查询的数据表。")
             return
         start = self.time_start.dateTime().toPython()
         end = self.time_end.dateTime().toPython()
         try:
             start, end = time_bounds(start, end, self.include_end.isChecked())
         except ValueError as exc:
-            QMessageBox.warning(self, "提示", str(exc))
+            MessageBox.warning(self, "提示", str(exc))
             return
         sn_filter = self.sn_filter.text().strip() or None
         include_all = self.time_include_all.isChecked()
@@ -1292,7 +1290,7 @@ class MainWindow(Workspace, QMainWindow):
             )
         if result.get("partial"):
             self._log(self.time_log, "部分完成，有缺列、截断或错误。")
-            QMessageBox.warning(
+            MessageBox.warning(
                 self, "部分完成", "有缺列、查询或保存失败，或超过行数上限。请查看批次核对清单和日志。"
             )
         else:
@@ -1315,7 +1313,7 @@ class MainWindow(Workspace, QMainWindow):
         self.time_progress.setVisible(False)
         self.results["time"].stopped("查询失败")
         self._log(self.time_log, f"查询出错：{msg}")
-        QMessageBox.critical(self, "查询失败", msg)
+        MessageBox.critical(self, "查询失败", msg)
 
     def _on_preview_changed(self) -> None:
         if not self._time_result:
@@ -1363,6 +1361,6 @@ class MainWindow(Workspace, QMainWindow):
     def closeEvent(self, event) -> None:  # noqa: N802
         if any(worker.isRunning() for worker in self._workers):
             event.ignore()
-            QMessageBox.information(self, "任务进行中", "请等待当前查询、导入或导出完成后再关闭程序。")
+            MessageBox.information(self, "任务进行中", "请等待当前查询、导入或导出完成后再关闭程序。")
             return
         super().closeEvent(event)
